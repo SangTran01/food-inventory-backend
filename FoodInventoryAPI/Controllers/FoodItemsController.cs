@@ -24,7 +24,7 @@ namespace FoodInventoryAPI.Controllers;
             var foodItems = await _context.FoodItems
                 .Select(f => new FoodItemDto
                 {
-                    ItemId = f.ItemID,
+                    ItemId = f.ItemId,
                     ItemName = f.ItemName,
                     Category = f.Category,
                     UnitPrice = f.UnitPrice,
@@ -37,28 +37,17 @@ namespace FoodInventoryAPI.Controllers;
         
         // GET: api/fooditem/5
         [HttpGet("{id}")]
-        public async Task<ActionResult<FoodItemWithInventoryDto>> GetFoodItem(int id)
+        public async Task<ActionResult<FoodItemDto>> GetFoodItem(int id)
         {
             var foodItem = await _context.FoodItems
-                .Where(f => f.ItemID == id)
-                .Select(f => new FoodItemWithInventoryDto
+                .Where(f => f.ItemId == id)
+                .Select(f => new FoodItemDto
                 {
-                    ItemID = f.ItemID,
+                    ItemId = f.ItemId,
                     ItemName = f.ItemName,
                     Category = f.Category,
                     UnitPrice = f.UnitPrice,
-                    RequiresColdStorage = f.RequiresColdStorage,
-                    TotalQuantity = f.InventoryRecords.Sum(i => i.Quantity),
-                    BatchCount = f.InventoryRecords.Count(),
-                    TotalValue = f.InventoryRecords.Sum(i => i.Quantity) * f.UnitPrice,
-                    NextExpirationDate = f.InventoryRecords.Any() ? f.InventoryRecords.Min(i => i.ExpirationDate) : null,
-                    InventoryBatches = f.InventoryRecords.Select(i => new InventoryDto
-                    {
-                        InventoryID = i.InventoryID,
-                        Quantity = i.Quantity,
-                        ExpirationDate = i.ExpirationDate,
-                        DateReceived = i.DateReceived
-                    }).ToList()
+                    RequiresColdStorage = f.RequiresColdStorage
                 })
                 .FirstOrDefaultAsync();
                 
@@ -70,63 +59,16 @@ namespace FoodInventoryAPI.Controllers;
             return Ok(foodItem);
         }
         
-        // GET: api/fooditems/inventory-summary
-        [HttpGet("inventory-summary")]
-        public async Task<ActionResult<IEnumerable<InventorySummaryDto>>> GetInventorySummary()
-        {
-            var summary = await _context.FoodItems
-                .Select(f => new InventorySummaryDto
-                {
-                    ItemName = f.ItemName,
-                    Category = f.Category,
-                    TotalQuantity = f.InventoryRecords.Sum(i => i.Quantity),
-                    TotalValue = f.InventoryRecords.Sum(i => i.Quantity) * f.UnitPrice,
-                    BatchCount = f.InventoryRecords.Count(),
-                    OldestExpirationDate = f.InventoryRecords.Any() ? f.InventoryRecords.Min(i => i.ExpirationDate) : null,
-                    HasExpiringItems = f.InventoryRecords.Any(i => i.ExpirationDate <= DateTime.Now.AddDays(7))
-                })
-                .OrderByDescending(s => s.TotalValue)
-                .ToListAsync();
-                
-            return Ok(summary);
-        }
-        
-        // GET: api/fooditems/expiring-soon
-        [HttpGet("expiring-soon")]
-        public async Task<ActionResult<IEnumerable<InventoryWithItemDto>>> GetExpiringItems()
-        {
-            var expiringItems = await _context.Inventory
-                .Include(i => i.FoodItem)
-                .Where(i => i.ExpirationDate <= DateTime.Now.AddDays(14))
-                .Select(i => new InventoryWithItemDto
-                {
-                    InventoryID = i.InventoryID,
-                    ItemName = i.FoodItem.ItemName,
-                    Category = i.FoodItem.Category,
-                    Quantity = i.Quantity,
-                    ExpirationDate = i.ExpirationDate,
-                    DateReceived = i.DateReceived,
-                    UnitPrice = i.FoodItem.UnitPrice
-                })
-                .OrderBy(i => i.ExpirationDate)
-                .ToListAsync();
-                
-            return Ok(expiringItems);
-        }
-        
         // GET: api/fooditems/categories - Bonus endpoint
         [HttpGet("categories")]
-        public async Task<ActionResult<IEnumerable<object>>> GetCategorySummary()
+        public async Task<ActionResult<IEnumerable<object>>> GetCategories()
         {
-            var categories = await _context.FoodItems
-                .GroupBy(f => f.Category)
+            var categories = await _context.Categories
                 .Select(g => new {
-                    Category = g.Key,
-                    ItemCount = g.Count(),
-                    TotalInventoryValue = g.Sum(f => f.InventoryRecords.Sum(i => i.Quantity) * f.UnitPrice),
-                    RequiresColdStorage = g.Any(f => f.RequiresColdStorage)
+                    CategoryId = g.CategoryID,
+                    g.CategoryName,
+                    g.Description
                 })
-                .OrderBy(c => c.Category)
                 .ToListAsync();
                 
             return Ok(categories);
@@ -148,14 +90,14 @@ namespace FoodInventoryAPI.Controllers;
             
             var responseDto = new FoodItemDto
             {
-                ItemId = foodItem.ItemID,
+                ItemId = foodItem.ItemId,
                 ItemName = foodItem.ItemName,
                 Category = foodItem.Category,
                 UnitPrice = foodItem.UnitPrice,
                 RequiresColdStorage = foodItem.RequiresColdStorage
             };
             
-            return CreatedAtAction(nameof(GetFoodItem), new { id = foodItem.ItemID }, responseDto);
+            return CreatedAtAction(nameof(GetFoodItem), new { id = foodItem.ItemId }, responseDto);
         }
         
         [HttpPut("{id}")]
@@ -184,8 +126,8 @@ namespace FoodInventoryAPI.Controllers;
                 }
                 throw;
             }
-            
-            return NoContent();
+
+        return Ok(foodItem);
         }
         
         [HttpDelete("{id}")]
@@ -197,13 +139,6 @@ namespace FoodInventoryAPI.Controllers;
                 return NotFound();
             }
             
-            // Check if there's existing inventory
-            var hasInventory = await _context.Inventory.AnyAsync(i => i.ItemID == id);
-            if (hasInventory)
-            {
-                return BadRequest("Cannot delete food item with existing inventory. Remove inventory first.");
-            }
-            
             _context.FoodItems.Remove(foodItem);
             await _context.SaveChangesAsync();
             
@@ -212,6 +147,6 @@ namespace FoodInventoryAPI.Controllers;
         
         private async Task<bool> FoodItemExists(int id)
         {
-            return await _context.FoodItems.AnyAsync(e => e.ItemID == id);
+            return await _context.FoodItems.AnyAsync(e => e.ItemId == id);
         }
     }
